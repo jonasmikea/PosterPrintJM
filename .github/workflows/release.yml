@@ -1,6 +1,6 @@
 name: Release PosterPrintJM
 
-# Publica automaticamente uma nova GitHub Release (PosterPrintJM.exe + update.json)
+# Publica automaticamente uma nova GitHub Release (PosterPrintJM-Setup.exe + PosterPrintJM.exe + update.json)
 # sempre que main receber uma versão nova em poster_print/__init__.py.
 # Todos os PCs com PosterPrintJM instalado detectam o update.json automaticamente.
 
@@ -82,22 +82,40 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Build PosterPrintJM.exe
+      - name: Build PosterPrintJM.exe (Portable)
         if: steps.version.outputs.publish == 'true'
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name PosterPrintJM --collect-all customtkinter main.py
+          pyinstaller --noconfirm --clean --onefile --windowed --name PosterPrintJM --icon assets/icon.ico --add-data "assets/icon.ico;assets" --collect-all customtkinter main.py
 
-      - name: Generate PosterPrintJM.exe and update.json
+      - name: Build PosterPrintJM-Setup.exe (Windows Installer)
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          $vn = "${{ steps.version.outputs.name }}"
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DMyAppVersion=$vn" "installer\PosterPrintJM.iss"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "Falha ao compilar o instalador Inno Setup."
+            exit 1
+          }
+
+      - name: Generate release artifacts and update.json
         if: steps.version.outputs.publish == 'true'
         shell: pwsh
         run: |
           $exeSrc = "dist\PosterPrintJM.exe"
-          if (-not (Test-Path $exeSrc)) {
-            Write-Error "Executável não encontrado em $exeSrc"
-            exit 1
-          }
+          $setupSrc = "dist\PosterPrintJM-Setup.exe"
+          if (-not (Test-Path $exeSrc)) { Write-Error "Executável portátil não encontrado"; exit 1 }
+          if (-not (Test-Path $setupSrc)) { Write-Error "Instalador não encontrado"; exit 1 }
+
           Copy-Item $exeSrc "PosterPrintJM.exe" -Force
-          $sha = (Get-FileHash "PosterPrintJM.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Copy-Item $setupSrc "PosterPrintJM-Setup.exe" -Force
+
+          $shaExe = (Get-FileHash "PosterPrintJM.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaSetup = (Get-FileHash "PosterPrintJM-Setup.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           $vn = "${{ steps.version.outputs.name }}"
           $vc = [int]"${{ steps.version.outputs.code }}"
           $notesFile = "docs/release-notes/v$vn.md"
@@ -116,7 +134,9 @@ jobs:
             versionCode = $vc
             versionName = $vn
             exe = "PosterPrintJM.exe"
-            sha256 = $sha
+            sha256 = $shaExe
+            setup = "PosterPrintJM-Setup.exe"
+            setupSha256 = $shaSetup
             mandatory = $false
             notes = $notesSummary
           } | ConvertTo-Json -Depth 3
@@ -134,12 +154,12 @@ jobs:
           $vn = "${{ steps.version.outputs.name }}"
           $notesFile = "docs/release-notes/v$vn.md"
           if (Test-Path $notesFile) {
-            gh release create "v$vn" PosterPrintJM.exe update.json `
+            gh release create "v$vn" PosterPrintJM-Setup.exe PosterPrintJM.exe update.json `
               --target "$env:GITHUB_SHA" `
               --title "PosterPrintJM v$vn" `
               --notes-file "$notesFile"
           } else {
-            gh release create "v$vn" PosterPrintJM.exe update.json `
+            gh release create "v$vn" PosterPrintJM-Setup.exe PosterPrintJM.exe update.json `
               --target "$env:GITHUB_SHA" `
               --title "PosterPrintJM v$vn" `
               --generate-notes

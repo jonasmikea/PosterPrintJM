@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import tkinter as tk
 import webbrowser
@@ -197,6 +198,7 @@ class PosterPrintApp(ctk.CTk):
         self.geometry("1180x760")
         self.minsize(960, 650)
         self.configure(fg_color=BG_APP)
+        self._apply_window_icon()
 
         # Estado da imagem e layout
         self.image_path: Path | None = None
@@ -240,6 +242,15 @@ class PosterPrintApp(ctk.CTk):
 
         if auto_check_updates:
             self.after(1500, lambda: self._check_updates_async(manual=False))
+
+    def _apply_window_icon(self) -> None:
+        base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+        icon_path = base_dir / "assets" / "icon.ico"
+        if icon_path.exists():
+            try:
+                self.iconbitmap(str(icon_path))
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------
     # Construção da interface (Estilo Claro Minimalista — 2 Colunas)

@@ -1,22 +1,31 @@
 {
   "name": "PosterPrintJM",
   "description": "Programa desktop leve para Windows que redimensiona qualquer imagem e divide em PDF multipáginas pronto para imprimir e montar como pôster.",
-  "longDescription": "Aplicativo desktop offline para Windows (Python + CustomTkinter + Pillow + ReportLab) que permite redimensionar imagens por medidas exatas (cm ou m, ex.: 1,00 x 1,80 m) ou por quantidade de folhas (ex.: 4 x 5 folhas), escolher papel (A4, A3, Carta, Ofício) e orientação (vertical/horizontal), configurar margem e aba de sobreposição, visualizar a grade de corte em tempo real com alerta de DPI e exportar PDF pronto para imprimir com marcas de corte, numeração das folhas e mapa de montagem. Inclui atualização automática via GitHub Releases.",
+  "longDescription": "Aplicativo desktop offline para Windows (Python + CustomTkinter + Pillow + ReportLab) com instalador oficial Windows e versão portátil. Permite redimensionar imagens por medidas exatas (cm ou m, ex.: 1,00 x 1,80 m) ou por quantidade de folhas (ex.: 4 x 5 folhas), escolher papel (A4, A3, Carta, Ofício) e orientação (vertical/horizontal), configurar margem e aba de sobreposição, visualizar a grade de corte em tempo real com alerta de DPI e exportar PDF pronto para imprimir com marcas de corte, numeração das folhas e mapa de montagem. Inclui atualização automática via GitHub Releases.",
   "type": "download",
   "category": "Utilitários",
-  "version": "1.1.0",
-  "tags": ["windows", "exe", "desktop", "poster", "pdf", "impressao", "imagens"],
+  "version": "1.2.0",
+  "tags": ["windows", "exe", "instalador", "desktop", "poster", "pdf", "impressao", "imagens"],
   "icon": "image",
   "platform": "Windows 10/11 (x64)",
   "featured": false,
   "published": true,
-  "fileName": "PosterPrintJM.exe",
-  "downloadUrl": "https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM.exe",
+  "fileName": "PosterPrintJM-Setup.exe",
+  "downloadUrl": "https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM-Setup.exe",
+  "extraDownloads": [
+    {
+      "label": "Versão Portátil (sem precisar instalar)",
+      "fileName": "PosterPrintJM.exe",
+      "url": "https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM.exe"
+    }
+  ],
+  "siteUrl": "https://jonasmikea.github.io/PosterPrintJM/",
+  "demoUrl": "https://jonasmikea.github.io/PosterPrintJM/",
   "sourceUrl": "https://github.com/jonasmikea/PosterPrintJM",
   "instructions": [
-    "Baixe o executável PosterPrintJM.exe e abra diretamente (não precisa instalar Python).",
-    "Selecione a imagem, escolha o tamanho em metros/centímetros ou em quantidade de folhas e ajuste a orientação do papel.",
-    "Clique em 'Exportar PDF pronto para imprimir' e imprima em 'Tamanho Real / Escala 100%'.",
-    "O PosterPrintJM verifica e instala novas atualizações automaticamente."
+    "Baixe o instalador PosterPrintJM-Setup.exe (ou a versão portátil PosterPrintJM.exe) na página oficial.",
+    "Execute o instalador para criar atalhos no Menu Iniciar e na Área de Trabalho (não exige privilégios de administrador).",
+    "Selecione a imagem, defina o tamanho em cm/m ou quantidade de folhas e clique em 'Gerar PDF do Pôster'.",
+    "Imprima o PDF em 'Tamanho Real / Escala 100%'. O PosterPrintJM verifica e instala atualizações automaticamente."
   ]
 }

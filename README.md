@@ -17,9 +17,11 @@ Programa desktop leve e offline para Windows que redimensiona qualquer imagem e 
 - **Preview em tempo real** com a grade de corte, cotas em centímetros e **alerta de qualidade (DPI)**.
 - **Atualização automática integrada**: verifica novas versões via GitHub Releases (`update.json` + validação SHA-256), baixa e substitui o `PosterPrintJM.exe` automaticamente.
 
-## Download direto (Windows)
+## Página Oficial e Download (Windows)
 
-- **Última versão sempre atualizada**: [PosterPrintJM.exe](https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM.exe)
+- **Landing Page oficial**: https://jonasmikea.github.io/PosterPrintJM/
+- **Instalador Windows (Recomendado)**: [PosterPrintJM-Setup.exe](https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM-Setup.exe)
+- **Versão Portátil (sem instalar)**: [PosterPrintJM.exe](https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM.exe)
 
 ## Como executar em modo desenvolvimento
 
