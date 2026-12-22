@@ -624,7 +624,7 @@
       <div class="container">
         <div class="badge">
           <span class="dot"></span>
-          <span id="version-badge">Versão v1.2.0 · Windows 10/11 (64-bit) · 100% Gratuito</span>
+          <span id="version-badge">Windows v1.2.0 · Android v1.0.0 · 100% Gratuito e Offline</span>
         </div>
 
         <h1>
@@ -632,20 +632,23 @@
         </h1>
 
         <p>
-          Escolha as medidas exatas em metros ou centímetros (ex.: <strong>1,00 × 1,80 m</strong>) ou por quantidade de folhas (ex.: <strong>4 × 5 folhas</strong>). O <strong>PosterPrintJM</strong> fatia tudo automaticamente em um PDF pronto para imprimir, recortar e montar.
+          Escolha as medidas exatas em metros ou centímetros (ex.: <strong>1,00 × 1,80 m</strong>) ou por quantidade de folhas (ex.: <strong>4 × 5 folhas</strong>). Disponível para <strong>Windows</strong> e <strong>Android</strong>, gerando um PDF pronto para imprimir, recortar e montar.
         </p>
 
         <div class="cta-row">
           <a id="btn-setup" href="https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM-Setup.exe" class="btn-primary">
-            ⬇ Baixar Instalador Windows
+            ⬇ Baixar para Windows (Instalador)
+          </a>
+          <a id="btn-android" href="https://github.com/jonasmikea/posterprintjm_mobile/releases/latest/download/PosterPrintJM.apk" class="btn-secondary">
+            📱 Baixar para Android (.apk)
           </a>
           <a id="btn-portable" href="https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM.exe" class="btn-secondary">
-            Versão Portátil (.exe)
+            Windows Portátil (.exe)
           </a>
         </div>
 
         <div class="download-meta" id="download-meta">
-          Instalador oficial (PosterPrintJM-Setup.exe) · Atualização automática integrada · 100% offline
+          Windows 10/11 (Instalador + Portátil) · Android 7.0+ (APK) · Atualização automática integrada
         </div>
 
         <div class="mockup-wrap" aria-label="Prévia da interface do PosterPrintJM">
@@ -795,16 +798,19 @@
     <section id="download">
       <div class="container">
         <div class="download-box">
-          <h2>Baixe o PosterPrintJM agora</h2>
+          <h2>Baixe o PosterPrintJM para PC ou Celular</h2>
           <p>
-            Escolha o <strong>Instalador Windows</strong> (cria atalhos no Menu Iniciar e Área de Trabalho) ou a <strong>Versão Portátil</strong> para levar em um pendrive.
+            Escolha o <strong>Instalador Windows</strong> (cria atalhos no Menu Iniciar e Área de Trabalho), a <strong>Versão Portátil</strong> para PC ou o <strong>App Android (.apk)</strong> para criar pôsteres direto do celular.
           </p>
           <div class="cta-row">
             <a id="btn-setup-bottom" href="https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM-Setup.exe" class="btn-primary">
               ⬇ Baixar Instalador (Windows)
             </a>
+            <a id="btn-android-bottom" href="https://github.com/jonasmikea/posterprintjm_mobile/releases/latest/download/PosterPrintJM.apk" class="btn-secondary">
+              📱 Baixar App Android (.apk)
+            </a>
             <a id="btn-portable-bottom" href="https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM.exe" class="btn-secondary">
-              Baixar Portátil (.exe)
+              Windows Portátil (.exe)
             </a>
           </div>
           <div class="release-notes">
@@ -824,63 +830,82 @@
     <div class="container">
       <p>
         <strong>PosterPrintJM</strong> · Desenvolvido por <a href="https://github.com/jonasmikea" target="_blank" rel="noopener">Jonas Mikea (DEV-JM)</a> ·
-        <a href="https://github.com/jonasmikea/PosterPrintJM" target="_blank" rel="noopener">Código-fonte no GitHub</a> ·
-        <a href="https://github.com/jonasmikea/PosterPrintJM/releases" target="_blank" rel="noopener">Todas as versões</a>
+        <a href="https://github.com/jonasmikea/PosterPrintJM" target="_blank" rel="noopener">GitHub (Windows)</a> ·
+        <a href="https://github.com/jonasmikea/posterprintjm_mobile" target="_blank" rel="noopener">GitHub (Android)</a>
       </p>
     </div>
   </footer>
 
   <script>
-    (async function loadLatestRelease() {
-      const FALLBACK_VERSION = "1.2.0";
+    (async function loadLatestReleases() {
+      const FALLBACK_WIN = "1.2.0";
+      const FALLBACK_AND = "1.0.0";
+      let winVer = FALLBACK_WIN;
+      let andVer = FALLBACK_AND;
+      const metaParts = [];
+
       try {
         const res = await fetch("https://api.github.com/repos/jonasmikea/PosterPrintJM/releases/latest", {
           headers: { Accept: "application/vnd.github+json" }
         });
-        if (!res.ok) return;
-        const data = await res.json();
-        const tag = (data.tag_name || ("v" + FALLBACK_VERSION)).replace(/^v/i, "");
+        if (res.ok) {
+          const data = await res.json();
+          winVer = (data.tag_name || ("v" + FALLBACK_WIN)).replace(/^v/i, "");
+          document.getElementById("mockup-title").textContent =
+            `PosterPrintJM v${winVer} — Impressão de Imagens em Pôster`;
+          document.getElementById("notes-title").textContent =
+            `Novidades da versão Windows v${winVer}`;
 
-        document.getElementById("version-badge").textContent =
-          `Versão v${tag} · Windows 10/11 (64-bit) · 100% Gratuito`;
-        document.getElementById("mockup-title").textContent =
-          `PosterPrintJM v${tag} — Impressão de Imagens em Pôster`;
-        document.getElementById("notes-title").textContent =
-          `Novidades da versão v${tag}`;
+          const assets = data.assets || [];
+          const setupAsset = assets.find(a => a.name === "PosterPrintJM-Setup.exe");
+          const exeAsset = assets.find(a => a.name === "PosterPrintJM.exe");
+          if (setupAsset && setupAsset.size) {
+            metaParts.push(`Instalador Win: ${(setupAsset.size / 1048576).toFixed(1).replace(".", ",")} MB`);
+          }
+          if (exeAsset && exeAsset.size) {
+            metaParts.push(`Portátil Win: ${(exeAsset.size / 1048576).toFixed(1).replace(".", ",")} MB`);
+          }
 
-        const assets = data.assets || [];
-        const setupAsset = assets.find(a => a.name === "PosterPrintJM-Setup.exe");
-        const exeAsset = assets.find(a => a.name === "PosterPrintJM.exe");
-
-        const parts = [];
-        if (setupAsset && setupAsset.size) {
-          parts.push(`Instalador: ${(setupAsset.size / 1048576).toFixed(1).replace(".", ",")} MB`);
-        }
-        if (exeAsset && exeAsset.size) {
-          parts.push(`Portátil: ${(exeAsset.size / 1048576).toFixed(1).replace(".", ",")} MB`);
-        }
-        parts.push("Atualização automática integrada");
-        document.getElementById("download-meta").textContent = parts.join(" · ");
-
-        if (data.body) {
-          const items = data.body
-            .split(/\r?\n/)
-            .map(l => l.trim())
-            .filter(l => /^[-*]\s+/.test(l))
-            .map(l => l.replace(/^[-*]\s+/, "").replace(/\*\*/g, ""))
-            .slice(0, 6);
-          if (items.length > 0) {
-            const ul = document.getElementById("notes-list");
-            ul.innerHTML = "";
-            for (const text of items) {
-              const li = document.createElement("li");
-              li.textContent = text;
-              ul.appendChild(li);
+          if (data.body) {
+            const items = data.body
+              .split(/\r?\n/)
+              .map(l => l.trim())
+              .filter(l => /^[-*]\s+/.test(l))
+              .map(l => l.replace(/^[-*]\s+/, "").replace(/\*\*/g, ""))
+              .slice(0, 6);
+            if (items.length > 0) {
+              const ul = document.getElementById("notes-list");
+              ul.innerHTML = "";
+              for (const text of items) {
+                const li = document.createElement("li");
+                li.textContent = text;
+                ul.appendChild(li);
+              }
             }
           }
         }
-      } catch (_) {
-        // Mantém fallback estático v1.2.0 se offline ou rate-limited
+      } catch (_) {}
+
+      try {
+        const resAnd = await fetch("https://api.github.com/repos/jonasmikea/posterprintjm_mobile/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" }
+        });
+        if (resAnd.ok) {
+          const dataAnd = await resAnd.json();
+          andVer = (dataAnd.tag_name || ("v" + FALLBACK_AND)).replace(/^v/i, "");
+          const apkAsset = (dataAnd.assets || []).find(a => a.name === "PosterPrintJM.apk");
+          if (apkAsset && apkAsset.size) {
+            metaParts.push(`Android APK: ${(apkAsset.size / 1048576).toFixed(1).replace(".", ",")} MB`);
+          }
+        }
+      } catch (_) {}
+
+      document.getElementById("version-badge").textContent =
+        `Windows v${winVer} · Android v${andVer} · 100% Gratuito e Offline`;
+
+      if (metaParts.length > 0) {
+        metaParts.push("Atualização automática integrada");
+        document.getElementById("download-meta").textContent = metaParts.join(" · ");
       }
     })();
   </script>
