@@ -1,0 +1,140 @@
+name: Release PosterPrintJM
+
+# Publica automaticamente uma nova GitHub Release (PosterPrintJM.exe + update.json)
+# sempre que main receber uma versão nova em poster_print/__init__.py.
+# Todos os PCs com PosterPrintJM instalado detectam o update.json automaticamente.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pypdf pytest
+      - name: Run unit tests
+        run: python -m pytest -v
+
+  release:
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Read version from poster_print/__init__.py
+        id: version
+        shell: pwsh
+        run: |
+          $info = python -c "import poster_print as p; print(p.__version__); print(p.__version_code__)"
+          $vn = $info[0].Trim()
+          $vc = $info[1].Trim()
+          if (-not $vn -or -not $vc) {
+            Write-Error "Não foi possível ler __version__ / __version_code__."
+            exit 1
+          }
+          "name=$vn" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "code=$vc" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          gh release view "v$vn" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release v$vn já existe — pulando publicação automática."
+            "publish=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            Write-Host "Nova versão v$vn (code $vc) detectada — iniciando publicação."
+            "publish=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+      - name: Install build dependencies
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build PosterPrintJM.exe
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name PosterPrintJM --collect-all customtkinter main.py
+
+      - name: Generate PosterPrintJM.exe and update.json
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          $exeSrc = "dist\PosterPrintJM.exe"
+          if (-not (Test-Path $exeSrc)) {
+            Write-Error "Executável não encontrado em $exeSrc"
+            exit 1
+          }
+          Copy-Item $exeSrc "PosterPrintJM.exe" -Force
+          $sha = (Get-FileHash "PosterPrintJM.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          $vn = "${{ steps.version.outputs.name }}"
+          $vc = [int]"${{ steps.version.outputs.code }}"
+          $notesFile = "docs/release-notes/v$vn.md"
+          $notesSummary = ""
+          if (Test-Path $notesFile) {
+            $lines = Get-Content $notesFile -Encoding UTF8 |
+              Where-Object { $_.Trim() -and -not ($_.Trim().StartsWith("#")) } |
+              ForEach-Object { ($_ -replace '^\s*[-*]\s+', '').Trim() } |
+              Select-Object -First 4
+            $notesSummary = ($lines -join " · ")
+            if ($notesSummary.Length -gt 300) {
+              $notesSummary = $notesSummary.Substring(0, 300)
+            }
+          }
+          $payload = [ordered]@{
+            versionCode = $vc
+            versionName = $vn
+            exe = "PosterPrintJM.exe"
+            sha256 = $sha
+            mandatory = $false
+            notes = $notesSummary
+          } | ConvertTo-Json -Depth 3
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Get-Location) "update.json"),
+            $payload + "`n",
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          Get-Content "update.json"
+
+      - name: Publish GitHub Release
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          $vn = "${{ steps.version.outputs.name }}"
+          $notesFile = "docs/release-notes/v$vn.md"
+          if (Test-Path $notesFile) {
+            gh release create "v$vn" PosterPrintJM.exe update.json `
+              --target "$env:GITHUB_SHA" `
+              --title "PosterPrintJM v$vn" `
+              --notes-file "$notesFile"
+          } else {
+            gh release create "v$vn" PosterPrintJM.exe update.json `
+              --target "$env:GITHUB_SHA" `
+              --title "PosterPrintJM v$vn" `
+              --generate-notes
+          }

@@ -1,0 +1,22 @@
+{
+  "name": "PosterPrintJM",
+  "description": "Programa desktop leve para Windows que redimensiona qualquer imagem e divide em PDF multipáginas pronto para imprimir e montar como pôster.",
+  "longDescription": "Aplicativo desktop offline para Windows (Python + CustomTkinter + Pillow + ReportLab) que permite redimensionar imagens por medidas exatas (cm ou m, ex.: 1,00 x 1,80 m) ou por quantidade de folhas (ex.: 4 x 5 folhas), escolher papel (A4, A3, Carta, Ofício) e orientação (vertical/horizontal), configurar margem e aba de sobreposição, visualizar a grade de corte em tempo real com alerta de DPI e exportar PDF pronto para imprimir com marcas de corte, numeração das folhas e mapa de montagem. Inclui atualização automática via GitHub Releases.",
+  "type": "download",
+  "category": "Utilitários",
+  "version": "1.0.0",
+  "tags": ["windows", "exe", "desktop", "poster", "pdf", "impressao", "imagens"],
+  "icon": "image",
+  "platform": "Windows 10/11 (x64)",
+  "featured": false,
+  "published": true,
+  "fileName": "PosterPrintJM.exe",
+  "downloadUrl": "https://github.com/jonasmikea/PosterPrintJM/releases/latest/download/PosterPrintJM.exe",
+  "sourceUrl": "https://github.com/jonasmikea/PosterPrintJM",
+  "instructions": [
+    "Baixe o executável PosterPrintJM.exe e abra diretamente (não precisa instalar Python).",
+    "Selecione a imagem, escolha o tamanho em metros/centímetros ou em quantidade de folhas e ajuste a orientação do papel.",
+    "Clique em 'Exportar PDF pronto para imprimir' e imprima em 'Tamanho Real / Escala 100%'.",
+    "O PosterPrintJM verifica e instala novas atualizações automaticamente."
+  ]
+}
