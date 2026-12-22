@@ -61,8 +61,13 @@ jobs:
           "name=$vn" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "code=$vc" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-          gh release view "v$vn" *> $null
-          if ($LASTEXITCODE -eq 0) {
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          $null = gh release view "v$vn" 2>&1
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevEap
+
+          if ($exists) {
             Write-Host "Release v$vn já existe — pulando publicação automática."
             "publish=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           } else {
