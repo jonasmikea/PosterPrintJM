@@ -74,6 +74,7 @@ jobs:
             Write-Host "Nova versão v$vn (code $vc) detectada — iniciando publicação."
             "publish=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           }
+          exit 0
 
       - name: Install build dependencies
         if: steps.version.outputs.publish == 'true'
