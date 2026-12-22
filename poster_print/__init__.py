@@ -4,5 +4,5 @@ APP_NAME = "PosterPrintJM"
 GITHUB_REPO = "jonasmikea/PosterPrintJM"
 
 # Versão oficial do app (incrementar a cada publicação)
-__version__ = "1.0.0"
-__version_code__ = 1
+__version__ = "1.1.0"
+__version_code__ = 2

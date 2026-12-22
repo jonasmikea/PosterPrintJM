@@ -8,7 +8,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
-from PIL import Image, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
 from . import APP_NAME, __version__
 from .layout import compute_layout, load_image_rgb
@@ -31,19 +31,23 @@ from .updater import (
     is_frozen_executable,
 )
 
-# Paleta limpa (dark mode moderno)
-BG_APP = "#11161F"
-BG_PANEL = "#181F2B"
-BG_CARD = "#1F2837"
-BG_CANVAS = "#0D1118"
-BORDER_SUBTLE = "#2B3648"
-TEXT_PRIMARY = "#F1F5F9"
-TEXT_MUTED = "#94A3B8"
-ACCENT = "#2563EB"
-ACCENT_HOVER = "#1D4ED8"
-SUCCESS = "#16A34A"
-WARNING = "#D97706"
-DANGER = "#DC2626"
+# Paleta clara minimalista inspirada na referência
+BG_APP = "#F3F7FD"
+BG_CARD = "#FFFFFF"
+BG_INPUT = "#F7F9FD"
+BG_CANVAS = "#F8FAFE"
+BORDER_SUBTLE = "#E2E9F5"
+BORDER_INPUT = "#DCE5F2"
+TEXT_NAVY = "#1E2460"
+TEXT_BODY = "#334155"
+TEXT_MUTED = "#64748B"
+BLUE_PRIMARY = "#0B95F8"
+BLUE_HOVER = "#0284E8"
+BLUE_SOFT = "#EAF4FF"
+PURPLE_END = "#6D63FF"
+SUCCESS_TEXT = "#15803D"
+WARNING_TEXT = "#B45309"
+DANGER_TEXT = "#DC2626"
 
 
 def _parse_float(raw: str) -> float | None:
@@ -70,15 +74,128 @@ def _fmt_br(value: float, decimals: int = 1) -> str:
     return f"{value:.{decimals}f}".replace(".", ",")
 
 
+def _make_pill_gradient_image(
+    width: int,
+    height: int,
+    start_rgb: tuple[int, int, int],
+    end_rgb: tuple[int, int, int],
+    radius: int,
+) -> Image.Image:
+    """Cria uma imagem RGBA em pílula com gradiente horizontal suave (2x supersampling)."""
+    scale = 2
+    w, h, r = width * scale, height * scale, radius * scale
+    grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = grad.load()
+    for x in range(w):
+        t = x / max(1, w - 1)
+        cr = int(start_rgb[0] + (end_rgb[0] - start_rgb[0]) * t)
+        cg = int(start_rgb[1] + (end_rgb[1] - start_rgb[1]) * t)
+        cb = int(start_rgb[2] + (end_rgb[2] - start_rgb[2]) * t)
+        for y in range(h):
+            px[x, y] = (cr, cg, cb, 255)
+
+    mask = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.rounded_rectangle([0, 0, w - 1, h - 1], radius=r, fill=255)
+    grad.putalpha(mask)
+    return grad.resize((width, height), Image.Resampling.LANCZOS)
+
+
+class GradientPillButton(tk.Canvas):
+    """Botão pílula com gradiente azul → roxo no estilo moderno da referência."""
+
+    def __init__(
+        self,
+        master,
+        text: str,
+        command=None,
+        height: int = 48,
+        bg_color: str = BG_CARD,
+    ) -> None:
+        super().__init__(
+            master,
+            height=height,
+            bg=bg_color,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+        self._text = text
+        self._command = command
+        self._height = height
+        self._state = "normal"
+        self._hovered = False
+        self._photo: ImageTk.PhotoImage | None = None
+        self._last_size = (0, 0)
+
+        self.bind("<Configure>", lambda _: self._redraw())
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<Button-1>", self._on_click)
+
+    def configure_button(
+        self, text: str | None = None, state: str | None = None
+    ) -> None:
+        if text is not None:
+            self._text = text
+        if state is not None:
+            self._state = state
+            self.configure(cursor="hand2" if state == "normal" else "arrow")
+        self._redraw(force=True)
+
+    def _on_enter(self, _event) -> None:
+        if self._state == "normal":
+            self._hovered = True
+            self._redraw(force=True)
+
+    def _on_leave(self, _event) -> None:
+        if self._hovered:
+            self._hovered = False
+            self._redraw(force=True)
+
+    def _on_click(self, _event) -> None:
+        if self._state == "normal" and self._command:
+            self._command()
+
+    def _redraw(self, force: bool = False) -> None:
+        w = max(self.winfo_width(), 220)
+        h = self._height
+        if not force and (w, h) == self._last_size:
+            return
+        self._last_size = (w, h)
+
+        if self._state != "normal":
+            start_rgb, end_rgb = (182, 204, 232), (197, 203, 232)
+            text_color = "#FFFFFF"
+        elif self._hovered:
+            start_rgb, end_rgb = (4, 132, 232), (96, 86, 240)
+            text_color = "#FFFFFF"
+        else:
+            start_rgb, end_rgb = (11, 152, 250), (112, 102, 255)
+            text_color = "#FFFFFF"
+
+        img = _make_pill_gradient_image(w, h, start_rgb, end_rgb, radius=h // 2)
+        self._photo = ImageTk.PhotoImage(img)
+        self.delete("all")
+        self.create_image(0, 0, image=self._photo, anchor="nw")
+        self.create_text(
+            w / 2,
+            h / 2,
+            text=self._text,
+            fill=text_color,
+            font=("Segoe UI", 12, "bold"),
+        )
+
+
 class PosterPrintApp(ctk.CTk):
     def __init__(self, auto_check_updates: bool = True) -> None:
         super().__init__()
-        ctk.set_appearance_mode("dark")
+        ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
 
         self.title(f"{APP_NAME} v{__version__} — Impressão de Imagens em Pôster")
         self.geometry("1180x760")
-        self.minsize(960, 640)
+        self.minsize(960, 650)
         self.configure(fg_color=BG_APP)
 
         # Estado da imagem e layout
@@ -91,9 +208,10 @@ class PosterPrintApp(ctk.CTk):
         self._syncing_fields = False
         self._is_exporting = False
         self._is_updating = False
-        self._last_edited_dim: str = "width"  # "width" ou "height"
+        self._advanced_open = False
+        self._last_edited_dim: str = "width"
 
-        # Variáveis de controle
+        # Variáveis de controle (mantendo compatibilidade total com testes e layout)
         self.var_sizing_mode = tk.StringVar(value="Por Medidas")
         self.var_unit = tk.StringVar(value=DimensionUnit.CM.value)
         self.var_width = tk.StringVar(value="100,0")
@@ -101,6 +219,8 @@ class PosterPrintApp(ctk.CTk):
         self.var_cols = tk.StringVar(value="4")
         self.var_rows = tk.StringVar(value="5")
         self.var_fit_mode = tk.StringVar(value=FitMode.KEEP_ASPECT.value)
+        self.var_keep_aspect = tk.BooleanVar(value=True)
+        self.var_unlocked_fit = tk.StringVar(value=FitMode.CROP_FILL.value)
 
         self.var_paper = tk.StringVar(value=PaperFormat.A4.value)
         self.var_orientation = tk.StringVar(value=Orientation.PORTRAIT.value)
@@ -115,392 +235,550 @@ class PosterPrintApp(ctk.CTk):
         self._build_ui()
         self._bind_events()
         self._update_sizing_visibility()
+        self._update_fit_visibility()
         self._render_empty_canvas()
 
         if auto_check_updates:
             self.after(1500, lambda: self._check_updates_async(manual=False))
 
     # ------------------------------------------------------------------
-    # Construção da interface
+    # Construção da interface (Estilo Claro Minimalista — 2 Colunas)
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
         self.grid_columnconfigure(0, weight=0)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        # Painel esquerdo (controles)
-        sidebar_outer = ctk.CTkFrame(
+        # ---- Painel Esquerdo (Card branco limpo no estilo da foto) ----
+        left_shell = ctk.CTkFrame(
             self,
-            width=375,
-            corner_radius=0,
-            fg_color=BG_PANEL,
-            border_width=0,
+            width=400,
+            corner_radius=20,
+            fg_color=BG_CARD,
+            border_width=1,
+            border_color=BORDER_SUBTLE,
         )
-        sidebar_outer.grid(row=0, column=0, sticky="nsew")
-        sidebar_outer.grid_propagate(False)
-        sidebar_outer.grid_rowconfigure(1, weight=1)
-        sidebar_outer.grid_columnconfigure(0, weight=1)
+        left_shell.grid(row=0, column=0, sticky="nsew", padx=(18, 10), pady=18)
+        left_shell.grid_propagate(False)
+        left_shell.grid_rowconfigure(1, weight=1)
+        left_shell.grid_columnconfigure(0, weight=1)
 
-        # Cabeçalho da barra lateral
-        header = ctk.CTkFrame(sidebar_outer, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", padx=18, pady=(16, 8))
+        # Cabeçalho limpo
+        header = ctk.CTkFrame(left_shell, fg_color="transparent")
+        header.grid(row=0, column=0, sticky="ew", padx=22, pady=(20, 8))
 
         title_row = ctk.CTkFrame(header, fg_color="transparent")
         title_row.pack(fill="x")
         ctk.CTkLabel(
             title_row,
             text=APP_NAME,
-            font=ctk.CTkFont(size=21, weight="bold"),
-            text_color=TEXT_PRIMARY,
+            font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
+            text_color=TEXT_NAVY,
         ).pack(side="left")
         ctk.CTkLabel(
             title_row,
             text=f"v{__version__}",
-            font=ctk.CTkFont(size=11, weight="bold"),
-            text_color="#60A5FA",
-        ).pack(side="left", padx=(6, 0), pady=(4, 0))
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            text_color=BLUE_PRIMARY,
+            fg_color=BLUE_SOFT,
+            corner_radius=8,
+            padx=7,
+            pady=2,
+        ).pack(side="left", padx=(8, 0), pady=(2, 0))
+
         self.btn_check_update = ctk.CTkButton(
             title_row,
             text="Atualizar",
-            width=74,
-            height=24,
-            font=ctk.CTkFont(size=11),
-            fg_color="#232D3F",
-            hover_color="#314058",
-            text_color=TEXT_PRIMARY,
+            width=76,
+            height=26,
+            corner_radius=13,
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            fg_color=BG_INPUT,
+            hover_color="#E6EFFB",
+            text_color=TEXT_NAVY,
+            border_width=1,
+            border_color=BORDER_INPUT,
             command=lambda: self._check_updates_async(manual=True),
         )
         self.btn_check_update.pack(side="right")
 
         ctk.CTkLabel(
             header,
-            text="Redimensione e divida imagens em PDF para imprimir",
-            font=ctk.CTkFont(size=12),
+            text="Defina o tamanho do pôster e gere o PDF pronto para imprimir",
+            font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color=TEXT_MUTED,
-        ).pack(anchor="w", pady=(2, 0))
+        ).pack(anchor="w", pady=(3, 0))
 
-        # Área rolável dos controles
+        # Área rolável interna dos controles
         scroll = ctk.CTkScrollableFrame(
-            sidebar_outer,
+            left_shell,
             fg_color="transparent",
-            scrollbar_button_color="#2D384B",
-            scrollbar_button_hover_color="#3B4961",
+            scrollbar_button_color="#CBD5E1",
+            scrollbar_button_hover_color="#94A3B8",
         )
-        scroll.grid(row=1, column=0, sticky="nsew", padx=8, pady=(0, 8))
+        scroll.grid(row=1, column=0, sticky="nsew", padx=12, pady=(4, 4))
         scroll.grid_columnconfigure(0, weight=1)
 
-        # 1) Seção Imagem
-        sec_img = self._make_section(scroll, "1. Imagem")
-        self.btn_open = ctk.CTkButton(
-            sec_img,
-            text="Selecionar imagem...",
-            height=38,
-            font=ctk.CTkFont(size=13, weight="bold"),
-            fg_color=ACCENT,
-            hover_color=ACCENT_HOVER,
-            command=self._choose_image,
+        # 1) Seletor de imagem limpo
+        img_box = ctk.CTkFrame(
+            scroll,
+            fg_color=BG_INPUT,
+            corner_radius=14,
+            border_width=1,
+            border_color=BORDER_INPUT,
         )
-        self.btn_open.pack(fill="x", padx=12, pady=(4, 8))
+        img_box.pack(fill="x", padx=8, pady=(4, 14))
 
+        img_row = ctk.CTkFrame(img_box, fg_color="transparent")
+        img_row.pack(fill="x", padx=12, pady=10)
         self.lbl_image_info = ctk.CTkLabel(
-            sec_img,
-            text="Nenhuma imagem carregada",
-            font=ctk.CTkFont(size=12),
+            img_row,
+            text="Nenhuma imagem selecionada",
+            font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color=TEXT_MUTED,
             justify="left",
-            wraplength=300,
+            wraplength=200,
         )
-        self.lbl_image_info.pack(anchor="w", padx=12, pady=(0, 10))
+        self.lbl_image_info.pack(side="left", fill="x", expand=True)
 
-        # 2) Seção Tamanho do Pôster
-        sec_size = self._make_section(scroll, "2. Tamanho do Pôster")
-
-        self.seg_mode = ctk.CTkSegmentedButton(
-            sec_size,
-            values=["Por Medidas", "Por Folhas"],
-            variable=self.var_sizing_mode,
-            command=self._on_sizing_mode_changed,
-            selected_color=ACCENT,
-            selected_hover_color=ACCENT_HOVER,
+        self.btn_open = ctk.CTkButton(
+            img_row,
+            text="Escolher...",
+            width=96,
+            height=34,
+            corner_radius=17,
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            fg_color=BLUE_SOFT,
+            hover_color="#D6EBFF",
+            text_color=BLUE_PRIMARY,
+            command=self._choose_image,
         )
-        self.seg_mode.pack(fill="x", padx=12, pady=(4, 10))
+        self.btn_open.pack(side="right", padx=(8, 0))
 
-        # Sub-frame: Por Medidas
-        self.frame_dims = ctk.CTkFrame(sec_size, fg_color="transparent")
-        self.frame_dims.pack(fill="x", padx=12, pady=(0, 8))
+        # 2) Abas em pílula: Por Medidas | Por Folhas (igual ao "By Size | By Percentage")
+        tabs_wrap = ctk.CTkFrame(
+            scroll,
+            fg_color=BG_INPUT,
+            corner_radius=14,
+            border_width=1,
+            border_color=BORDER_INPUT,
+        )
+        tabs_wrap.pack(fill="x", padx=8, pady=(0, 14))
+        tabs_wrap.grid_columnconfigure((0, 1), weight=1)
 
-        unit_row = ctk.CTkFrame(self.frame_dims, fg_color="transparent")
-        unit_row.pack(fill="x", pady=(0, 8))
+        self.btn_tab_dims = ctk.CTkButton(
+            tabs_wrap,
+            text="Por Medidas",
+            height=38,
+            corner_radius=11,
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            command=lambda: self._select_sizing_mode("Por Medidas"),
+        )
+        self.btn_tab_dims.grid(row=0, column=0, sticky="ew", padx=4, pady=4)
+
+        self.btn_tab_sheets = ctk.CTkButton(
+            tabs_wrap,
+            text="Por Folhas",
+            height=38,
+            corner_radius=11,
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            command=lambda: self._select_sizing_mode("Por Folhas"),
+        )
+        self.btn_tab_sheets.grid(row=0, column=1, sticky="ew", padx=4, pady=4)
+
+        # Container dinâmico de tamanho (Medidas ou Folhas)
+        self.size_container = ctk.CTkFrame(scroll, fg_color="transparent")
+        self.size_container.pack(fill="x", padx=8, pady=(0, 6))
+
+        # Sub-frame: Por Medidas (Largura + [cm/m], Altura + [cm/m] — igual à foto!)
+        self.frame_dims = ctk.CTkFrame(self.size_container, fg_color="transparent")
+
         ctk.CTkLabel(
-            unit_row,
-            text="Unidade:",
-            font=ctk.CTkFont(size=12),
-            text_color=TEXT_MUTED,
-        ).pack(side="left")
-        self.seg_unit = ctk.CTkSegmentedButton(
-            unit_row,
-            values=[DimensionUnit.CM.value, DimensionUnit.M.value],
-            variable=self.var_unit,
-            width=120,
-            command=self._on_unit_changed,
-            selected_color=ACCENT,
-            selected_hover_color=ACCENT_HOVER,
-        )
-        self.seg_unit.pack(side="right")
+            self.frame_dims,
+            text="Largura",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=TEXT_NAVY,
+        ).pack(anchor="w", pady=(0, 4))
 
-        dims_grid = ctk.CTkFrame(self.frame_dims, fg_color="transparent")
-        dims_grid.pack(fill="x")
-        dims_grid.grid_columnconfigure((0, 1), weight=1)
-
-        self.lbl_w = ctk.CTkLabel(
-            dims_grid, text="Largura (cm)", font=ctk.CTkFont(size=12), text_color=TEXT_MUTED
-        )
-        self.lbl_w.grid(row=0, column=0, sticky="w", padx=(0, 6))
-        self.lbl_h = ctk.CTkLabel(
-            dims_grid, text="Altura (cm)", font=ctk.CTkFont(size=12), text_color=TEXT_MUTED
-        )
-        self.lbl_h.grid(row=0, column=1, sticky="w", padx=(6, 0))
+        row_w = ctk.CTkFrame(self.frame_dims, fg_color="transparent")
+        row_w.pack(fill="x", pady=(0, 10))
+        row_w.grid_columnconfigure(0, weight=1)
 
         self.entry_width = ctk.CTkEntry(
-            dims_grid, textvariable=self.var_width, height=34, justify="center"
+            row_w,
+            textvariable=self.var_width,
+            height=42,
+            corner_radius=12,
+            fg_color=BG_INPUT,
+            border_color=BORDER_INPUT,
+            text_color=TEXT_NAVY,
+            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
         )
-        self.entry_width.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(2, 0))
-        self.entry_height = ctk.CTkEntry(
-            dims_grid, textvariable=self.var_height, height=34, justify="center"
-        )
-        self.entry_height.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=(2, 0))
+        self.entry_width.grid(row=0, column=0, sticky="ew", padx=(0, 8))
 
-        # Sub-frame: Por Folhas
-        self.frame_sheets = ctk.CTkFrame(sec_size, fg_color="transparent")
+        self.opt_unit_w = ctk.CTkOptionMenu(
+            row_w,
+            values=[DimensionUnit.CM.value, DimensionUnit.M.value],
+            variable=self.var_unit,
+            width=82,
+            height=42,
+            corner_radius=12,
+            fg_color=BG_INPUT,
+            button_color=BG_INPUT,
+            button_hover_color="#E6EFFB",
+            text_color=TEXT_NAVY,
+            dropdown_fg_color=BG_CARD,
+            dropdown_text_color=TEXT_NAVY,
+            dropdown_hover_color=BLUE_SOFT,
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            command=self._on_unit_changed,
+        )
+        self.opt_unit_w.grid(row=0, column=1)
+
+        ctk.CTkLabel(
+            self.frame_dims,
+            text="Altura",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=TEXT_NAVY,
+        ).pack(anchor="w", pady=(0, 4))
+
+        row_h = ctk.CTkFrame(self.frame_dims, fg_color="transparent")
+        row_h.pack(fill="x", pady=(0, 8))
+        row_h.grid_columnconfigure(0, weight=1)
+
+        self.entry_height = ctk.CTkEntry(
+            row_h,
+            textvariable=self.var_height,
+            height=42,
+            corner_radius=12,
+            fg_color=BG_INPUT,
+            border_color=BORDER_INPUT,
+            text_color=TEXT_NAVY,
+            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+        )
+        self.entry_height.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+
+        self.opt_unit_h = ctk.CTkOptionMenu(
+            row_h,
+            values=[DimensionUnit.CM.value, DimensionUnit.M.value],
+            variable=self.var_unit,
+            width=82,
+            height=42,
+            corner_radius=12,
+            fg_color=BG_INPUT,
+            button_color=BG_INPUT,
+            button_hover_color="#E6EFFB",
+            text_color=TEXT_NAVY,
+            dropdown_fg_color=BG_CARD,
+            dropdown_text_color=TEXT_NAVY,
+            dropdown_hover_color=BLUE_SOFT,
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            command=self._on_unit_changed,
+        )
+        self.opt_unit_h.grid(row=0, column=1)
+
+        # Sub-frame: Por Folhas (Colunas × Linhas)
+        self.frame_sheets = ctk.CTkFrame(self.size_container, fg_color="transparent")
         sheets_grid = ctk.CTkFrame(self.frame_sheets, fg_color="transparent")
-        sheets_grid.pack(fill="x")
+        sheets_grid.pack(fill="x", pady=(0, 8))
         sheets_grid.grid_columnconfigure((0, 1), weight=1)
 
         ctk.CTkLabel(
             sheets_grid,
             text="Colunas (largura)",
-            font=ctk.CTkFont(size=12),
-            text_color=TEXT_MUTED,
-        ).grid(row=0, column=0, sticky="w", padx=(0, 6))
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=TEXT_NAVY,
+        ).grid(row=0, column=0, sticky="w", padx=(0, 6), pady=(0, 4))
         ctk.CTkLabel(
             sheets_grid,
             text="Linhas (altura)",
-            font=ctk.CTkFont(size=12),
-            text_color=TEXT_MUTED,
-        ).grid(row=0, column=1, sticky="w", padx=(6, 0))
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=TEXT_NAVY,
+        ).grid(row=0, column=1, sticky="w", padx=(6, 0), pady=(0, 4))
 
-        cols_box = self._make_stepper(sheets_grid, self.var_cols, delta_cb=self._schedule_update)
-        cols_box.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(2, 0))
-        rows_box = self._make_stepper(sheets_grid, self.var_rows, delta_cb=self._schedule_update)
-        rows_box.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=(2, 0))
-
-        # Ajuste de proporção
-        ctk.CTkLabel(
-            sec_size,
-            text="Proporção da imagem:",
-            font=ctk.CTkFont(size=12),
-            text_color=TEXT_MUTED,
-        ).pack(anchor="w", padx=12, pady=(6, 3))
-        self.opt_fit = ctk.CTkOptionMenu(
-            sec_size,
-            values=[m.value for m in FitMode],
-            variable=self.var_fit_mode,
-            command=self._on_fit_mode_changed,
-            fg_color=BG_APP,
-            button_color="#2B3648",
-            button_hover_color="#3A4860",
+        self._make_stepper(sheets_grid, self.var_cols, self._schedule_update).grid(
+            row=1, column=0, sticky="ew", padx=(0, 6)
         )
-        self.opt_fit.pack(fill="x", padx=12, pady=(0, 12))
+        self._make_stepper(sheets_grid, self.var_rows, self._schedule_update).grid(
+            row=1, column=1, sticky="ew", padx=(6, 0)
+        )
 
-        # 3) Seção Papel e Margens
-        sec_paper = self._make_section(scroll, "3. Papel e Impressão")
-
-        paper_row = ctk.CTkFrame(sec_paper, fg_color="transparent")
-        paper_row.pack(fill="x", padx=12, pady=(4, 8))
-        paper_row.grid_columnconfigure((0, 1), weight=1)
-
+        # 3) Switch "Manter proporção" (igual ao "Maintain Aspect Ratio")
+        aspect_row = ctk.CTkFrame(scroll, fg_color="transparent")
+        aspect_row.pack(fill="x", padx=8, pady=(6, 6))
         ctk.CTkLabel(
-            paper_row, text="Tamanho do papel", font=ctk.CTkFont(size=12), text_color=TEXT_MUTED
+            aspect_row,
+            text="Manter proporção",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            text_color=TEXT_NAVY,
+        ).pack(side="left")
+
+        self.switch_aspect = ctk.CTkSwitch(
+            aspect_row,
+            text="",
+            variable=self.var_keep_aspect,
+            width=46,
+            progress_color=BLUE_PRIMARY,
+            button_color="#FFFFFF",
+            button_hover_color="#F8FAFC",
+            fg_color="#CBD5E1",
+            command=self._on_aspect_switch_toggled,
+        )
+        self.switch_aspect.pack(side="right")
+
+        # Quando "Manter proporção" está desligado, mostra escolha Recortar vs Esticar
+        self.frame_unlocked_fit = ctk.CTkFrame(scroll, fg_color="transparent")
+        self.seg_unlocked_fit = ctk.CTkSegmentedButton(
+            self.frame_unlocked_fit,
+            values=[FitMode.CROP_FILL.value, FitMode.STRETCH.value],
+            variable=self.var_unlocked_fit,
+            height=34,
+            corner_radius=10,
+            fg_color=BG_INPUT,
+            selected_color=BLUE_PRIMARY,
+            selected_hover_color=BLUE_HOVER,
+            unselected_color=BG_INPUT,
+            unselected_hover_color="#E6EFFB",
+            text_color=TEXT_NAVY,
+            text_color_disabled=TEXT_MUTED,
+            command=self._on_unlocked_fit_changed,
+        )
+        self.seg_unlocked_fit.pack(fill="x", pady=(0, 8))
+
+        # 4) Papel e Orientação (estilo limpo igual ao "Output Format")
+        paper_label_row = ctk.CTkFrame(scroll, fg_color="transparent")
+        paper_label_row.pack(fill="x", padx=8, pady=(8, 4))
+        paper_label_row.grid_columnconfigure((0, 1), weight=1)
+        ctk.CTkLabel(
+            paper_label_row,
+            text="Papel",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=TEXT_NAVY,
         ).grid(row=0, column=0, sticky="w", padx=(0, 6))
         ctk.CTkLabel(
-            paper_row, text="Orientação", font=ctk.CTkFont(size=12), text_color=TEXT_MUTED
+            paper_label_row,
+            text="Orientação da folha",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=TEXT_NAVY,
         ).grid(row=0, column=1, sticky="w", padx=(6, 0))
 
+        paper_ctrl_row = ctk.CTkFrame(scroll, fg_color="transparent")
+        paper_ctrl_row.pack(fill="x", padx=8, pady=(0, 12))
+        paper_ctrl_row.grid_columnconfigure(0, weight=1)
+        paper_ctrl_row.grid_columnconfigure(1, weight=1)
+
         self.opt_paper = ctk.CTkOptionMenu(
-            paper_row,
+            paper_ctrl_row,
             values=[p.value for p in PaperFormat],
             variable=self.var_paper,
+            height=40,
+            corner_radius=12,
+            fg_color=BG_INPUT,
+            button_color=BG_INPUT,
+            button_hover_color="#E6EFFB",
+            text_color=TEXT_NAVY,
+            dropdown_fg_color=BG_CARD,
+            dropdown_text_color=TEXT_NAVY,
+            dropdown_hover_color=BLUE_SOFT,
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
             command=lambda _: self._schedule_update(),
-            fg_color=BG_APP,
-            button_color="#2B3648",
-            button_hover_color="#3A4860",
         )
-        self.opt_paper.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(2, 0))
+        self.opt_paper.grid(row=0, column=0, sticky="ew", padx=(0, 6))
 
         self.seg_orient = ctk.CTkSegmentedButton(
-            paper_row,
+            paper_ctrl_row,
             values=[Orientation.PORTRAIT.value, Orientation.LANDSCAPE.value],
             variable=self.var_orientation,
+            height=40,
+            corner_radius=12,
+            fg_color=BG_INPUT,
+            selected_color=BLUE_PRIMARY,
+            selected_hover_color=BLUE_HOVER,
+            unselected_color=BG_INPUT,
+            unselected_hover_color="#E6EFFB",
+            text_color=TEXT_NAVY,
             command=lambda _: self._schedule_update(),
-            selected_color=ACCENT,
-            selected_hover_color=ACCENT_HOVER,
         )
-        self.seg_orient.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=(2, 0))
+        self.seg_orient.grid(row=0, column=1, sticky="ew", padx=(6, 0))
 
-        mo_row = ctk.CTkFrame(sec_paper, fg_color="transparent")
-        mo_row.pack(fill="x", padx=12, pady=(2, 12))
+        # 5) Gaveta expansível: Opções avançadas (recolhida por padrão!)
+        self.btn_advanced_toggle = ctk.CTkButton(
+            scroll,
+            text="⚙  Opções avançadas (corte e colagem)  ▾",
+            height=36,
+            corner_radius=12,
+            anchor="w",
+            fg_color=BG_INPUT,
+            hover_color="#E8F0FC",
+            text_color=TEXT_BODY,
+            border_width=1,
+            border_color=BORDER_INPUT,
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            command=self._toggle_advanced,
+        )
+        self.btn_advanced_toggle.pack(fill="x", padx=8, pady=(4, 6))
+
+        self.frame_advanced = ctk.CTkFrame(
+            scroll,
+            fg_color=BG_INPUT,
+            corner_radius=14,
+            border_width=1,
+            border_color=BORDER_INPUT,
+        )
+        # Conteúdo interno da gaveta avançada
+        mo_row = ctk.CTkFrame(self.frame_advanced, fg_color="transparent")
+        mo_row.pack(fill="x", padx=12, pady=(12, 8))
         mo_row.grid_columnconfigure((0, 1), weight=1)
 
         ctk.CTkLabel(
-            mo_row, text="Margem (mm)", font=ctk.CTkFont(size=12), text_color=TEXT_MUTED
+            mo_row,
+            text="Margem (mm)",
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            text_color=TEXT_MUTED,
         ).grid(row=0, column=0, sticky="w", padx=(0, 6))
         ctk.CTkLabel(
             mo_row,
             text="Sobreposição / aba (mm)",
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
             text_color=TEXT_MUTED,
         ).grid(row=0, column=1, sticky="w", padx=(6, 0))
 
         self.entry_margin = ctk.CTkEntry(
-            mo_row, textvariable=self.var_margin, height=32, justify="center"
+            mo_row,
+            textvariable=self.var_margin,
+            height=34,
+            corner_radius=10,
+            justify="center",
+            fg_color=BG_CARD,
+            border_color=BORDER_INPUT,
+            text_color=TEXT_NAVY,
         )
-        self.entry_margin.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(2, 0))
-        self.entry_overlap = ctk.CTkEntry(
-            mo_row, textvariable=self.var_overlap, height=32, justify="center"
-        )
-        self.entry_overlap.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=(2, 0))
+        self.entry_margin.grid(row=1, column=0, sticky="ew", padx=(0, 6), pady=(3, 0))
 
-        # 4) Seção Opções do PDF
-        sec_opts = self._make_section(scroll, "4. Guias de Corte e PDF")
-        for text, var in [
-            ("Marcas de corte e linhas de sobreposição", self.var_cut_marks),
+        self.entry_overlap = ctk.CTkEntry(
+            mo_row,
+            textvariable=self.var_overlap,
+            height=34,
+            corner_radius=10,
+            justify="center",
+            fg_color=BG_CARD,
+            border_color=BORDER_INPUT,
+            text_color=TEXT_NAVY,
+        )
+        self.entry_overlap.grid(row=1, column=1, sticky="ew", padx=(6, 0), pady=(3, 0))
+
+        for label_txt, var in [
+            ("Marcas de corte e guias de sobreposição", self.var_cut_marks),
             ("Numeração das folhas (L1 · C2)", self.var_labels),
             ("Incluir mapa de montagem (1ª página)", self.var_assembly_map),
             ("Ignorar páginas totalmente em branco", self.var_skip_blank),
         ]:
-            cb = ctk.CTkCheckBox(
-                sec_opts,
-                text=text,
+            ctk.CTkCheckBox(
+                self.frame_advanced,
+                text=label_txt,
                 variable=var,
-                font=ctk.CTkFont(size=12),
-                command=self._schedule_update,
+                font=ctk.CTkFont(family="Segoe UI", size=12),
+                text_color=TEXT_BODY,
+                fg_color=BLUE_PRIMARY,
+                hover_color=BLUE_HOVER,
+                border_color="#94A3B8",
                 checkbox_width=18,
                 checkbox_height=18,
-            )
-            cb.pack(anchor="w", padx=12, pady=4)
-        ctk.CTkFrame(sec_opts, height=6, fg_color="transparent").pack()
+                command=self._schedule_update,
+            ).pack(anchor="w", padx=12, pady=4)
+        ctk.CTkFrame(self.frame_advanced, height=8, fg_color="transparent").pack()
 
-        # Rodapé fixo da barra lateral: botão Exportar + progresso
-        export_box = ctk.CTkFrame(sidebar_outer, fg_color=BG_PANEL)
-        export_box.grid(row=2, column=0, sticky="ew", padx=16, pady=(4, 16))
+        # Rodapé fixo do painel esquerdo: erro, progresso e botão gradiente pílula
+        export_box = ctk.CTkFrame(left_shell, fg_color=BG_CARD)
+        export_box.grid(row=2, column=0, sticky="ew", padx=20, pady=(4, 18))
 
         self.lbl_error = ctk.CTkLabel(
             export_box,
             text="",
-            font=ctk.CTkFont(size=11),
-            text_color="#F87171",
-            wraplength=330,
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=DANGER_TEXT,
+            wraplength=350,
             justify="left",
         )
         self.lbl_error.pack(anchor="w", pady=(0, 4))
 
-        self.progress_bar = ctk.CTkProgressBar(export_box, height=6)
+        self.progress_bar = ctk.CTkProgressBar(
+            export_box, height=6, progress_color=BLUE_PRIMARY, fg_color="#E2E8F0"
+        )
         self.progress_bar.set(0)
-        self.progress_bar.pack(fill="x", pady=(0, 6))
+        self.progress_bar.pack(fill="x", pady=(0, 4))
         self.progress_bar.pack_forget()
 
         self.lbl_status = ctk.CTkLabel(
             export_box,
             text="",
-            font=ctk.CTkFont(size=11),
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=TEXT_MUTED,
         )
         self.lbl_status.pack(anchor="w", pady=(0, 4))
         self.lbl_status.pack_forget()
 
-        self.btn_export = ctk.CTkButton(
+        self.btn_export = GradientPillButton(
             export_box,
-            text="Exportar PDF pronto para imprimir",
-            height=44,
-            font=ctk.CTkFont(size=14, weight="bold"),
-            fg_color=SUCCESS,
-            hover_color="#15803D",
-            state="disabled",
+            text="Gerar PDF do Pôster",
             command=self._export_pdf,
+            height=48,
+            bg_color=BG_CARD,
         )
+        self.btn_export.configure_button(state="disabled")
         self.btn_export.pack(fill="x")
 
-        # ------------------------------------------------------------------
-        # Painel direito (Resumo + Canvas de Preview)
-        # ------------------------------------------------------------------
-        main_area = ctk.CTkFrame(self, fg_color=BG_APP, corner_radius=0)
-        main_area.grid(row=0, column=1, sticky="nsew", padx=16, pady=16)
+        # ---- Painel Direito (Cards de Resumo + Preview Grande) ----
+        main_area = ctk.CTkFrame(self, fg_color="transparent")
+        main_area.grid(row=0, column=1, sticky="nsew", padx=(8, 18), pady=18)
         main_area.grid_rowconfigure(1, weight=1)
         main_area.grid_columnconfigure(0, weight=1)
 
-        # Cards de resumo no topo
         cards_row = ctk.CTkFrame(main_area, fg_color="transparent")
         cards_row.grid(row=0, column=0, sticky="ew", pady=(0, 12))
         cards_row.grid_columnconfigure((0, 1, 2), weight=1)
 
         self.card_size_val, self.card_size_sub = self._make_stat_card(
-            cards_row, 0, "TAMANHO FINAL", "—", "Carregue uma imagem"
+            cards_row, 0, "TAMANHO FINAL", "—", "Escolha uma imagem"
         )
         self.card_sheets_val, self.card_sheets_sub = self._make_stat_card(
-            cards_row, 1, "FOLHAS PARA IMPRESSÃO", "—", "A4 Vertical"
+            cards_row, 1, "FOLHAS", "—", "A4 Vertical"
         )
         self.card_dpi_val, self.card_dpi_sub = self._make_stat_card(
-            cards_row, 2, "QUALIDADE ESTIMADA", "—", "Aguardando imagem"
+            cards_row, 2, "QUALIDADE (DPI)", "—", "Aguardando imagem"
         )
 
-        # Container do Canvas de preview
-        canvas_frame = ctk.CTkFrame(
+        # Card branco do preview
+        canvas_card = ctk.CTkFrame(
             main_area,
-            fg_color=BG_CANVAS,
-            corner_radius=12,
+            fg_color=BG_CARD,
+            corner_radius=20,
             border_width=1,
             border_color=BORDER_SUBTLE,
         )
-        canvas_frame.grid(row=1, column=0, sticky="nsew")
-        canvas_frame.grid_rowconfigure(0, weight=1)
-        canvas_frame.grid_columnconfigure(0, weight=1)
+        canvas_card.grid(row=1, column=0, sticky="nsew")
+        canvas_card.grid_rowconfigure(0, weight=1)
+        canvas_card.grid_columnconfigure(0, weight=1)
 
         self.preview_canvas = tk.Canvas(
-            canvas_frame,
+            canvas_card,
             bg=BG_CANVAS,
             highlightthickness=0,
             bd=0,
         )
-        self.preview_canvas.grid(row=0, column=0, sticky="nsew", padx=8, pady=8)
+        self.preview_canvas.grid(row=0, column=0, sticky="nsew", padx=14, pady=14)
+        self.preview_canvas.bind("<Button-1>", self._on_canvas_clicked)
 
-        # Dica no rodapé
         tip = ctk.CTkLabel(
             main_area,
             text=(
-                "Dica de impressão: ao abrir o PDF gerado, marque 'Tamanho Real' / 'Escala 100%' "
-                "(desative 'Ajustar à página') para garantir as dimensões exatas em centímetros."
+                "Dica: ao imprimir o PDF gerado, selecione 'Tamanho Real' / 'Escala 100%' "
+                "(desmarque 'Ajustar à página') para sair nas medidas exatas."
             ),
-            font=ctk.CTkFont(size=12),
+            font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color=TEXT_MUTED,
         )
         tip.grid(row=2, column=0, sticky="w", pady=(10, 0))
-
-    def _make_section(self, parent: ctk.CTkBaseClass, title: str) -> ctk.CTkFrame:
-        card = ctk.CTkFrame(
-            parent,
-            fg_color=BG_CARD,
-            corner_radius=10,
-            border_width=1,
-            border_color=BORDER_SUBTLE,
-        )
-        card.pack(fill="x", padx=6, pady=(0, 10))
-        ctk.CTkLabel(
-            card,
-            text=title,
-            font=ctk.CTkFont(size=13, weight="bold"),
-            text_color=TEXT_PRIMARY,
-        ).pack(anchor="w", padx=12, pady=(10, 4))
-        return card
 
     def _make_stat_card(
         self, parent: ctk.CTkFrame, col: int, title: str, value: str, subtitle: str
@@ -510,7 +788,7 @@ class PosterPrintApp(ctk.CTk):
         card = ctk.CTkFrame(
             parent,
             fg_color=BG_CARD,
-            corner_radius=10,
+            corner_radius=16,
             border_width=1,
             border_color=BORDER_SUBTLE,
         )
@@ -518,23 +796,23 @@ class PosterPrintApp(ctk.CTk):
         ctk.CTkLabel(
             card,
             text=title,
-            font=ctk.CTkFont(size=10, weight="bold"),
+            font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
             text_color=TEXT_MUTED,
-        ).pack(anchor="w", padx=14, pady=(10, 2))
+        ).pack(anchor="w", padx=16, pady=(11, 2))
         lbl_val = ctk.CTkLabel(
             card,
             text=value,
-            font=ctk.CTkFont(size=18, weight="bold"),
-            text_color=TEXT_PRIMARY,
+            font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"),
+            text_color=TEXT_NAVY,
         )
-        lbl_val.pack(anchor="w", padx=14)
+        lbl_val.pack(anchor="w", padx=16)
         lbl_sub = ctk.CTkLabel(
             card,
             text=subtitle,
-            font=ctk.CTkFont(size=11),
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=TEXT_MUTED,
         )
-        lbl_sub.pack(anchor="w", padx=14, pady=(1, 10))
+        lbl_sub.pack(anchor="w", padx=16, pady=(1, 11))
         return lbl_val, lbl_sub
 
     def _make_stepper(
@@ -552,26 +830,44 @@ class PosterPrintApp(ctk.CTk):
         ctk.CTkButton(
             box,
             text="−",
-            width=32,
-            height=34,
-            fg_color="#2B3648",
-            hover_color="#3A4860",
+            width=36,
+            height=40,
+            corner_radius=11,
+            fg_color=BG_INPUT,
+            hover_color="#E2ECF9",
+            text_color=TEXT_NAVY,
+            border_width=1,
+            border_color=BORDER_INPUT,
+            font=ctk.CTkFont(size=16, weight="bold"),
             command=lambda: step(-1),
-        ).grid(row=0, column=0, padx=(0, 4))
+        ).grid(row=0, column=0, padx=(0, 5))
 
-        ctk.CTkEntry(box, textvariable=var, height=34, justify="center").grid(
-            row=0, column=1, sticky="ew"
-        )
+        ctk.CTkEntry(
+            box,
+            textvariable=var,
+            height=40,
+            corner_radius=11,
+            justify="center",
+            fg_color=BG_INPUT,
+            border_color=BORDER_INPUT,
+            text_color=TEXT_NAVY,
+            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+        ).grid(row=0, column=1, sticky="ew")
 
         ctk.CTkButton(
             box,
             text="+",
-            width=32,
-            height=34,
-            fg_color="#2B3648",
-            hover_color="#3A4860",
+            width=36,
+            height=40,
+            corner_radius=11,
+            fg_color=BG_INPUT,
+            hover_color="#E2ECF9",
+            text_color=TEXT_NAVY,
+            border_width=1,
+            border_color=BORDER_INPUT,
+            font=ctk.CTkFont(size=16, weight="bold"),
             command=lambda: step(1),
-        ).grid(row=0, column=2, padx=(4, 0))
+        ).grid(row=0, column=2, padx=(5, 0))
         return box
 
     def _bind_events(self) -> None:
@@ -586,6 +882,10 @@ class PosterPrintApp(ctk.CTk):
     # ------------------------------------------------------------------
     # Eventos e sincronização de campos
     # ------------------------------------------------------------------
+    def _on_canvas_clicked(self, _event) -> None:
+        if self.full_image is None:
+            self._choose_image()
+
     def _choose_image(self) -> None:
         file_path = filedialog.askopenfilename(
             title="Selecione a imagem para o pôster",
@@ -609,26 +909,78 @@ class PosterPrintApp(ctk.CTk):
 
         self.lbl_image_info.configure(
             text=f"{self.image_path.name}\n{img.width} × {img.height} px",
-            text_color=TEXT_PRIMARY,
+            text_color=TEXT_NAVY,
         )
 
-        # Ajusta altura inicial mantendo proporção da imagem carregada se em KEEP_ASPECT
         if self.var_fit_mode.get() == FitMode.KEEP_ASPECT.value:
             self._sync_aspect_from("width")
 
         self._update_layout_and_preview()
 
-    def _on_sizing_mode_changed(self, _value: str) -> None:
+    def _select_sizing_mode(self, mode: str) -> None:
+        self.var_sizing_mode.set(mode)
         self._update_sizing_visibility()
         self._schedule_update()
 
     def _update_sizing_visibility(self) -> None:
-        if self.var_sizing_mode.get() == "Por Medidas":
+        is_dims = self.var_sizing_mode.get() == "Por Medidas"
+        if is_dims:
+            self.btn_tab_dims.configure(
+                fg_color=BLUE_PRIMARY, hover_color=BLUE_HOVER, text_color="#FFFFFF"
+            )
+            self.btn_tab_sheets.configure(
+                fg_color="transparent", hover_color="#E6EFFB", text_color=TEXT_NAVY
+            )
             self.frame_sheets.pack_forget()
-            self.frame_dims.pack(fill="x", padx=12, pady=(0, 8), after=self.seg_mode)
+            self.frame_dims.pack(fill="x")
         else:
+            self.btn_tab_sheets.configure(
+                fg_color=BLUE_PRIMARY, hover_color=BLUE_HOVER, text_color="#FFFFFF"
+            )
+            self.btn_tab_dims.configure(
+                fg_color="transparent", hover_color="#E6EFFB", text_color=TEXT_NAVY
+            )
             self.frame_dims.pack_forget()
-            self.frame_sheets.pack(fill="x", padx=12, pady=(0, 8), after=self.seg_mode)
+            self.frame_sheets.pack(fill="x")
+
+    def _on_aspect_switch_toggled(self) -> None:
+        if self.var_keep_aspect.get():
+            self.var_fit_mode.set(FitMode.KEEP_ASPECT.value)
+            if self.full_image is not None:
+                self._sync_aspect_from(self._last_edited_dim)
+        else:
+            self.var_fit_mode.set(self.var_unlocked_fit.get())
+        self._update_fit_visibility()
+        self._schedule_update()
+
+    def _on_unlocked_fit_changed(self, value: str) -> None:
+        self.var_unlocked_fit.set(value)
+        if not self.var_keep_aspect.get():
+            self.var_fit_mode.set(value)
+        self._schedule_update()
+
+    def _update_fit_visibility(self) -> None:
+        if self.var_keep_aspect.get():
+            self.frame_unlocked_fit.pack_forget()
+        else:
+            self.frame_unlocked_fit.pack(
+                fill="x", padx=8, pady=(0, 4), after=self.switch_aspect.master
+            )
+
+    def _toggle_advanced(self) -> None:
+        self._advanced_open = not self._advanced_open
+        if self._advanced_open:
+            self.btn_advanced_toggle.configure(
+                text="⚙  Opções avançadas (corte e colagem)  ▴"
+            )
+            self.frame_advanced.pack(
+                fill="x", padx=8, pady=(0, 10), after=self.btn_advanced_toggle
+            )
+        else:
+            self.btn_advanced_toggle.configure(
+                text="⚙  Opções avançadas (corte e colagem)  ▾"
+            )
+            self.frame_advanced.pack_forget()
 
     def _on_unit_changed(self, new_unit: str) -> None:
         """Converte valores digitados ao alternar entre cm e m."""
@@ -637,26 +989,17 @@ class PosterPrintApp(ctk.CTk):
             w = _parse_float(self.var_width.get())
             h = _parse_float(self.var_height.get())
             if new_unit == DimensionUnit.M.value:
-                self.lbl_w.configure(text="Largura (m)")
-                self.lbl_h.configure(text="Altura (m)")
                 if w is not None:
                     self.var_width.set(_fmt_br(w / 100.0, 2))
                 if h is not None:
                     self.var_height.set(_fmt_br(h / 100.0, 2))
             else:
-                self.lbl_w.configure(text="Largura (cm)")
-                self.lbl_h.configure(text="Altura (cm)")
                 if w is not None:
                     self.var_width.set(_fmt_br(w * 100.0, 1))
                 if h is not None:
                     self.var_height.set(_fmt_br(h * 100.0, 1))
         finally:
             self._syncing_fields = False
-        self._schedule_update()
-
-    def _on_fit_mode_changed(self, new_mode: str) -> None:
-        if new_mode == FitMode.KEEP_ASPECT.value and self.full_image is not None:
-            self._sync_aspect_from(self._last_edited_dim)
         self._schedule_update()
 
     def _on_dim_typed(self, which: str) -> None:
@@ -769,13 +1112,13 @@ class PosterPrintApp(ctk.CTk):
         except ValueError as exc:
             self.current_plan = None
             self.lbl_error.configure(text=str(exc))
-            self.btn_export.configure(state="disabled")
+            self.btn_export.configure_button(state="disabled")
             return
 
         self.lbl_error.configure(text="")
         self.current_plan = plan
-        if not self._is_exporting:
-            self.btn_export.configure(state="normal")
+        if not self._is_exporting and not self._is_updating:
+            self.btn_export.configure_button(state="normal")
 
         self._update_stat_cards(plan, config)
         self._render_preview_canvas(plan, config)
@@ -797,9 +1140,9 @@ class PosterPrintApp(ctk.CTk):
         self.card_sheets_sub.configure(text=sub_sheets)
 
         color_by_q = {
-            QualityLevel.GOOD: "#4ADE80",
-            QualityLevel.MEDIUM: "#FBBF24",
-            QualityLevel.LOW: "#F87171",
+            QualityLevel.GOOD: SUCCESS_TEXT,
+            QualityLevel.MEDIUM: WARNING_TEXT,
+            QualityLevel.LOW: DANGER_TEXT,
         }
         hint_by_q = {
             QualityLevel.GOOD: "Ótima nitidez para impressão",
@@ -813,24 +1156,38 @@ class PosterPrintApp(ctk.CTk):
         self.card_dpi_sub.configure(text=hint_by_q[plan.quality_level])
 
     # ------------------------------------------------------------------
-    # Renderização do Preview no Canvas
+    # Renderização do Preview no Canvas (Tema Claro)
     # ------------------------------------------------------------------
     def _render_empty_canvas(self) -> None:
         c = self.preview_canvas
         c.delete("all")
-        cw = max(c.winfo_width(), 400)
-        ch = max(c.winfo_height(), 300)
-        c.create_text(
-            cw / 2,
-            ch / 2 - 14,
-            text="Pré-visualização da grade de corte",
-            fill=TEXT_PRIMARY,
-            font=("Segoe UI", 16, "bold"),
+        c.configure(cursor="hand2")
+        cw = max(c.winfo_width(), 420)
+        ch = max(c.winfo_height(), 320)
+
+        box_w, box_h = min(380, cw - 60), 170
+        x0, y0 = (cw - box_w) / 2, (ch - box_h) / 2
+        c.create_rectangle(
+            x0,
+            y0,
+            x0 + box_w,
+            y0 + box_h,
+            fill="#FFFFFF",
+            outline="#CBD8EC",
+            dash=(6, 4),
+            width=2,
         )
         c.create_text(
             cw / 2,
-            ch / 2 + 16,
-            text="Clique em 'Selecionar imagem...' no painel esquerdo para começar",
+            ch / 2 - 18,
+            text="Pré-visualização da grade de corte",
+            fill=TEXT_NAVY,
+            font=("Segoe UI", 15, "bold"),
+        )
+        c.create_text(
+            cw / 2,
+            ch / 2 + 12,
+            text="Clique aqui ou em 'Escolher...' para carregar uma imagem",
             fill=TEXT_MUTED,
             font=("Segoe UI", 11),
         )
@@ -838,15 +1195,16 @@ class PosterPrintApp(ctk.CTk):
     def _render_preview_canvas(self, plan: LayoutPlan, config: PosterConfig) -> None:
         c = self.preview_canvas
         c.delete("all")
+        c.configure(cursor="arrow")
         cw = c.winfo_width()
         ch = c.winfo_height()
         if cw < 60 or ch < 60 or self.preview_source is None:
             return
 
-        pad_left = 64
-        pad_top = 42
-        pad_right = 28
-        pad_bottom = 28
+        pad_left = 68
+        pad_top = 46
+        pad_right = 32
+        pad_bottom = 30
         avail_w = max(40, cw - pad_left - pad_right)
         avail_h = max(40, ch - pad_top - pad_bottom)
 
@@ -857,13 +1215,13 @@ class PosterPrintApp(ctk.CTk):
         ox = pad_left + (avail_w - grid_w_px) / 2.0
         oy = pad_top + (avail_h - grid_h_px) / 2.0
 
-        # Sombra suave e área total da grade de folhas
+        # Sombra suave clara e área total das folhas
         c.create_rectangle(
-            ox + 4,
-            oy + 4,
-            ox + grid_w_px + 4,
-            oy + grid_h_px + 4,
-            fill="#070A0F",
+            ox + 5,
+            oy + 5,
+            ox + grid_w_px + 5,
+            oy + grid_h_px + 5,
+            fill="#DCE5F2",
             outline="",
         )
         c.create_rectangle(
@@ -871,8 +1229,8 @@ class PosterPrintApp(ctk.CTk):
             oy,
             ox + grid_w_px,
             oy + grid_h_px,
-            fill="#F8FAFC",
-            outline="#475569",
+            fill="#FFFFFF",
+            outline="#CBD5E1",
             width=1,
         )
 
@@ -895,7 +1253,7 @@ class PosterPrintApp(ctk.CTk):
         self._canvas_photo = ImageTk.PhotoImage(resized)
         c.create_image(ox, oy, image=self._canvas_photo, anchor="nw")
 
-        # Desenha as folhas e a área de sobreposição
+        # Grade das folhas + sobreposição
         for tile in plan.tiles:
             x0 = ox + tile.grid_x_mm * scale
             y0 = oy + tile.grid_y_mm * scale
@@ -908,22 +1266,19 @@ class PosterPrintApp(ctk.CTk):
             x1 = x0 + cell_w
             y1 = y0 + cell_h
 
-            # Página em branco ignorada
             if tile.is_blank and config.skip_blank_pages:
                 c.create_rectangle(
                     x0,
                     y0,
                     x1,
                     y1,
-                    fill="#1E293B",
+                    fill="#E2E8F0",
                     stipple="gray50",
-                    outline="#64748B",
+                    outline="#94A3B8",
                 )
 
-            # Linha da grade de corte
-            c.create_rectangle(x0, y0, x1, y1, outline="#38BDF8", width=1.4)
+            c.create_rectangle(x0, y0, x1, y1, outline=BLUE_PRIMARY, width=1.4)
 
-            # Faixa de sobreposição visual (traço fino tracejado)
             if plan.overlap_mm > 0.1:
                 ov_px = plan.overlap_mm * scale
                 if tile.has_right_neighbor and ov_px >= 2.0:
@@ -947,7 +1302,6 @@ class PosterPrintApp(ctk.CTk):
                         width=1,
                     )
 
-            # Rótulo Lx·Cy quando a célula tem espaço suficiente
             if cell_w >= 46 and cell_h >= 24:
                 tag = tile.label if not (tile.is_blank and config.skip_blank_pages) else "branco"
                 cx = (x0 + x1) / 2.0
@@ -959,49 +1313,47 @@ class PosterPrintApp(ctk.CTk):
                     cy - pill_h / 2,
                     cx + pill_w / 2,
                     cy + pill_h / 2,
-                    fill="#0F172A",
-                    outline="#38BDF8",
+                    fill="#FFFFFF",
+                    outline=BLUE_PRIMARY,
                     width=1,
                 )
                 c.create_text(
                     cx,
                     cy,
                     text=tag,
-                    fill="#F8FAFC",
+                    fill=TEXT_NAVY,
                     font=("Segoe UI", 8, "bold"),
                 )
 
-        # Contorno verde da medida exata do pôster
+        # Contorno da medida exata do pôster
         c.create_rectangle(
             ox,
             oy,
             ox + poster_w_px,
             oy + poster_h_px,
-            outline="#22C55E",
+            outline="#16A34A",
             width=2,
         )
 
-        # Cotas dimensionais (topo e lateral esquerda)
+        # Cotas dimensionais
         w_cm = _fmt_br(plan.poster_width_mm / 10.0, 1)
         h_cm = _fmt_br(plan.poster_height_mm / 10.0, 1)
 
-        # Cota superior (largura)
-        c.create_line(ox, oy - 12, ox + poster_w_px, oy - 12, fill="#94A3B8", arrow=tk.BOTH)
+        c.create_line(ox, oy - 13, ox + poster_w_px, oy - 13, fill=TEXT_MUTED, arrow=tk.BOTH)
         c.create_text(
             ox + poster_w_px / 2.0,
-            oy - 24,
+            oy - 26,
             text=f"{w_cm} cm",
-            fill=TEXT_PRIMARY,
+            fill=TEXT_NAVY,
             font=("Segoe UI", 10, "bold"),
         )
 
-        # Cota esquerda (altura)
-        c.create_line(ox - 12, oy, ox - 12, oy + poster_h_px, fill="#94A3B8", arrow=tk.BOTH)
+        c.create_line(ox - 13, oy, ox - 13, oy + poster_h_px, fill=TEXT_MUTED, arrow=tk.BOTH)
         c.create_text(
-            ox - 34,
+            ox - 36,
             oy + poster_h_px / 2.0,
             text=f"{h_cm}\ncm",
-            fill=TEXT_PRIMARY,
+            fill=TEXT_NAVY,
             font=("Segoe UI", 9, "bold"),
             justify="center",
         )
@@ -1041,7 +1393,7 @@ class PosterPrintApp(ctk.CTk):
             return
 
         self._is_exporting = True
-        self.btn_export.configure(state="disabled", text="Gerando PDF...")
+        self.btn_export.configure_button(state="disabled", text="Gerando PDF...")
         self.progress_bar.set(0)
         self.progress_bar.pack(fill="x", pady=(0, 4), before=self.btn_export)
         self.lbl_status.configure(text="Iniciando geração do PDF...")
@@ -1076,7 +1428,7 @@ class PosterPrintApp(ctk.CTk):
         self._is_exporting = False
         self.progress_bar.pack_forget()
         self.lbl_status.pack_forget()
-        self.btn_export.configure(state="normal", text="Exportar PDF pronto para imprimir")
+        self.btn_export.configure_button(state="normal", text="Gerar PDF do Pôster")
 
         out_path = str(result["output_path"])
         pages = result["pages_written"]
@@ -1090,13 +1442,15 @@ class PosterPrintApp(ctk.CTk):
             try:
                 os.startfile(out_path)  # type: ignore[attr-defined]
             except Exception as exc:
-                messagebox.showinfo("Aviso", f"PDF salvo, mas não foi possível abrir automaticamente:\n{exc}")
+                messagebox.showinfo(
+                    "Aviso", f"PDF salvo, mas não foi possível abrir automaticamente:\n{exc}"
+                )
 
     def _on_export_error(self, exc: Exception) -> None:
         self._is_exporting = False
         self.progress_bar.pack_forget()
         self.lbl_status.pack_forget()
-        self.btn_export.configure(state="normal", text="Exportar PDF pronto para imprimir")
+        self.btn_export.configure_button(state="normal", text="Gerar PDF do Pôster")
         messagebox.showerror("Erro ao gerar PDF", f"Ocorreu um erro durante a exportação:\n{exc}")
 
     # ------------------------------------------------------------------
@@ -1106,7 +1460,7 @@ class PosterPrintApp(ctk.CTk):
         if self._is_updating:
             return
         if manual:
-            self.btn_check_update.configure(state="disabled", text="Verificando...")
+            self.btn_check_update.configure(state="disabled", text="Checando...")
 
         def worker() -> None:
             try:
@@ -1151,7 +1505,7 @@ class PosterPrintApp(ctk.CTk):
             return
         self._is_updating = True
         self.btn_check_update.configure(state="disabled", text="Baixando...")
-        self.btn_export.configure(state="disabled")
+        self.btn_export.configure_button(state="disabled")
         self.progress_bar.set(0)
         self.progress_bar.pack(fill="x", pady=(0, 4), before=self.btn_export)
         self.lbl_status.configure(text=f"Baixando {APP_NAME} v{info.version_name}...")
@@ -1182,7 +1536,7 @@ class PosterPrintApp(ctk.CTk):
         self.lbl_status.pack_forget()
         self.btn_check_update.configure(state="normal", text="Atualizar")
         if self.current_plan is not None:
-            self.btn_export.configure(state="normal")
+            self.btn_export.configure_button(state="normal")
 
         if is_frozen_executable():
             try:
@@ -1213,7 +1567,7 @@ class PosterPrintApp(ctk.CTk):
         self.lbl_status.pack_forget()
         self.btn_check_update.configure(state="normal", text="Atualizar")
         if self.current_plan is not None:
-            self.btn_export.configure(state="normal")
+            self.btn_export.configure_button(state="normal")
         open_web = messagebox.askyesno(
             "Falha ao baixar atualização",
             f"Não foi possível baixar a atualização automaticamente:\n{exc}\n\n"
